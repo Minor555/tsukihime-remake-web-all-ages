@@ -628,7 +628,7 @@ def main() -> None:
     wakelock_acquired = acquire_termux_wakelock()
     server = FastThreadingHTTPServer((bind_host, args.port), make_handler(app_dir, saves_dir))
     print("==========================================================")
-    print("  月姬 · 重制版 (全年龄离线版 v1.9.7 · 自动存档 + 内存热缓存 + Gzip) 已启动")
+    print("  月姬 · 重制版 (全年龄离线版 v1.9.8 · 自动存档 + 内存热缓存 + Gzip) 已启动")
     print(f"  本机访问地址: {url}")
     if bind_host == "0.0.0.0":
         lan_ip = detect_lan_ip()

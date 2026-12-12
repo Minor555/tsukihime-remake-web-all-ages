@@ -1053,7 +1053,7 @@ class VoiceManager {
       return null
     }
 
-    const indexUrl = mediaUrl(`/remake-voice/index/${sceneId}.json?v=v19e`)
+    const indexUrl = mediaUrl(`/remake-voice/index/${sceneId}.json?v=v19f`)
     const req = (async (): Promise<SceneVoiceIndex | null> => {
       const timeoutMs = isLocalMediaBase() ? 6000 : 8000
       const backoffMs = [300, 800]
