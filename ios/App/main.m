@@ -1,5 +1,5 @@
 #import <UIKit/UIKit.h>
-#import <WebKit/WebKit.h>
+#import "SaveHandler.h"
 #import "GCDWebServer.h"
 #import "GCDWebServerFileResponse.h"
 
@@ -76,6 +76,7 @@ static GCDWebServerResponse *serve(GCDWebServerRequest *request) {
         return YES;
     }
     WKWebViewConfiguration *config = [WKWebViewConfiguration new];
+    [config.userContentController addScriptMessageHandlerWithReply:[SaveHandler new] contentWorld:WKContentWorld.pageWorld name:@"tsukiSave"];
     config.allowsInlineMediaPlayback = YES;
     config.mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeNone;
     self.web = [[WKWebView alloc] initWithFrame:CGRectZero configuration:config];
