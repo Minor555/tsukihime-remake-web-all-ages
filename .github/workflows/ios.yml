@@ -1,0 +1,24 @@
+name: Build unsigned iOS IPA
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/ios-app]
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.18.0
+          cache: npm
+      - run: brew install xcodegen
+      - run: npm ci
+      - run: python3 ios/build.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tsuki-unsigned
+          path: ios/build/Tsuki-unsigned.ipa
+          if-no-files-found: error
