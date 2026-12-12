@@ -77,6 +77,9 @@ export class AutoMuteAudioContext extends AudioContext {
     private _silentAudioEl: HTMLAudioElement | null
     private _silentWavUrl: string | null
 
+    private _foregroundTimer?: number
+    private _retryStalledClock = false
+
     constructor(autoMute: boolean, contextOptions?: AudioContextOptions) {
         setPlaybackAudioSession()
         super(contextOptions)
@@ -88,12 +91,16 @@ export class AutoMuteAudioContext extends AudioContext {
         this._silentWavUrl = null
         this._listener = this._update.bind(this)
         this._iosVisListener = () => {
+            window.clearTimeout(this._foregroundTimer)
+            this._retryStalledClock = false
             if (document.visibilityState === "hidden") {
                 if (this._silentAudioEl && !this._silentAudioEl.paused) {
                     try { this._silentAudioEl.pause() } catch { /* ignore */ }
                 }
             } else {
                 setPlaybackAudioSession(true)
+                // Let the auto-mute listener finish before checking WebKit's clock.
+                this._foregroundTimer = window.setTimeout(() => this._checkForegroundAudio(), 0)
                 if ((this.state as string) !== "running" && this.state !== "closed") {
                     // Always re-arm gesture unlock when returning to foreground on iOS:
                     // _iosVisListener fires before _update() clears _autoMuted, and iOS
@@ -108,6 +115,11 @@ export class AutoMuteAudioContext extends AudioContext {
 
         this._unlockHandler = () => {
             if (this._autoMuted || this.state === "closed") return
+            if (this._retryStalledClock && !document.hidden) {
+                this._retryStalledClock = false
+                if (this.state === "running") this._restartClock()
+                this._checkForegroundAudio()
+            }
 
             // 1. Force-set iOS/macOS Safari AudioSession to "playback" inside a real user gesture
             //    so iPhone physical Silent Switch never mutes Web Audio BGM/SE/Voice!
@@ -192,6 +204,34 @@ export class AutoMuteAudioContext extends AudioContext {
         })
     }
 
+    private _restartClock() {
+        // Resume after suspension completes. The next check also covers a pending promise.
+        void this.suspend().then(() => {
+            if (!document.hidden && !this._autoMuted) return super.resume()
+        }).catch(() => {})
+    }
+
+    private _checkForegroundAudio(attempt = 0) {
+        if (document.hidden || this._autoMuted || this.state === "closed") return
+        if (this.state !== "running") {
+            this._attachUnlock()
+            void this.resume().catch(() => {})
+        }
+        const start = this.currentTime
+        this._foregroundTimer = window.setTimeout(() => {
+            if (document.hidden || this._autoMuted || this.state === "closed") return
+            if (this.state === "running" && this.currentTime > start) return
+            if (attempt >= 2) {
+                this._retryStalledClock = true
+                this._attachUnlock()
+                return
+            }
+            // WebKit can report running while its rendering thread is stopped.
+            if (this.state === "running") this._restartClock()
+            this._checkForegroundAudio(attempt + 1)
+        }, 400)
+    }
+
     private _attachUnlock() {
         if (this._unlockAttached || typeof window === "undefined") return
         this._unlockAttached = true
@@ -201,6 +241,7 @@ export class AutoMuteAudioContext extends AudioContext {
     }
 
     private _detachUnlock() {
+        if (this._retryStalledClock) return
         if (!this._unlockAttached || typeof window === "undefined") return
         this._unlockAttached = false
         for (const evt of UNLOCK_EVENTS) {
