@@ -1,0 +1,61 @@
+name: Offline v1.9.9
+on:
+  push:
+    branches: [codex/offline-199]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      GH_REPO: Minor555/tsukihime-remake-web-all-ages
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - run: |
+          curl -fLsS --retry 3 -o portable.zip 'https://github.com/heruixii/tsukihime-remake-web-all-ages/releases/download/v1.9.9-all-ages/Tsukihime-Remaster-AllAges-v1.9.9-Portable.zip'
+          gh api repos/$GH_REPO/actions/artifacts/17311073240/zip > base.zip
+          python3 - ipa <<'PY'
+          import gzip,zipfile as z,struct,hashlib,pathlib,plistlib,shutil,re,sys
+          def sha(path):
+           with open(path,'rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
+          assert sha('portable.zip')=='fcd6c69b4d2eeb3d0df214ee8786bef620e27bbf8012a4ee2f0e2db5fcc70e2d'
+          media=z.ZipFile('portable.zip')
+          pattern=re.compile(r'(?:^|/)((?:remake-assets|remake-config|remake-voice|bilingual|static/jp|res/flowchart-spritesheets)/.+)$')
+          idx={x[1]:i for i in media.infolist() if (x:=pattern.search(i.filename.replace(chr(92),'/'))) and not i.is_dir()}
+          assert len(idx)==13433 and all('..' not in k.split('/') for k in idx)
+          if sys.argv[1]=='ipa':
+           assert sha('base.zip')=='43cfa6297d94ab28c32f3e376f0cc963553e36c1cf3cb07589a7396253016c2d'
+           with z.ZipFile('base.zip') as b:b.extract('Tsuki-unsigned.ipa')
+           root='Payload/Tsuki.app/'
+           web=root+'web/'
+           out='Tsuki-v1.9.9-offline-unsigned.ipa'
+           with z.ZipFile('Tsuki-unsigned.ipa') as base,z.ZipFile(out,'w') as dst:
+            assert plistlib.loads(base.read(root+'Info.plist'))['CFBundleShortVersionString']=='1.9.9'
+            assert base.getinfo(root+'Tsuki').external_attr>>16 & 0o111
+            for i in base.infolist():
+             if not (i.filename.startswith(web) and i.filename[len(web):] in idx):dst.writestr(i,base.read(i))
+            for k,i in idx.items():
+             n=z.ZipInfo(web+k,i.date_time);n.external_attr=0o100644<<16
+             if k.endswith(('.json','.txt','.csv')):n.compress_type=z.ZIP_DEFLATED
+             with media.open(i) as src,dst.open(n,'w') as d:shutil.copyfileobj(src,d)
+          else:
+           assert sha('android199.delta.gz')==''
+           out='Tsuki-v1.9.9-offline.apk'
+           web='assets/web/'
+           with gzip.open('android199.delta.gz','rb') as src,open(out,'wb') as dst:
+            while True:
+             size,key=struct.unpack('<II',src.read(8))
+             dst.write(src.read(size))
+             if not key:break
+             dst.write(media.read(idx[src.read(key).decode()]))
+           assert sha(out)==''
+          with z.ZipFile(out) as pkg:
+           assert pkg.testzip() is None
+           assert all(pkg.getinfo(web+k).CRC==i.CRC or (sys.argv[1]=='apk' and k.startswith(('static/jp/','res/flowchart-spritesheets/'))) for k,i in idx.items())
+           assert any(b'Remaster v1.9.9' in pkg.read(i) for i in pkg.namelist() if i.startswith(web+'assets/') and i.endswith('.js'))
+           print(out,sha(out))
+          PY
+          gh release upload v1.9.9 Tsuki-v1.9.9-*.ipa
+
