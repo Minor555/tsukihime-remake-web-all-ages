@@ -15,8 +15,8 @@ jobs:
     steps:
       - run: |
           curl -fLsS --retry 3 -o portable.zip 'https://github.com/heruixii/tsukihime-remake-web-all-ages/releases/download/v1.9.9-all-ages/Tsukihime-Remaster-AllAges-v1.9.9-Portable.zip'
-          gh api repos/$GH_REPO/actions/artifacts/17311073240/zip > base.zip
-          python3 - ipa <<'PY'
+          gh api -H "Accept: application/octet-stream" repos/$GH_REPO/releases/assets/906111788 > android199.delta.gz
+          python3 - apk <<'PY'
           import gzip,zipfile as z,struct,hashlib,pathlib,plistlib,shutil,re,sys
           def sha(path):
            with open(path,'rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
@@ -41,7 +41,7 @@ jobs:
              if k.endswith(('.json','.txt','.csv')):n.compress_type=z.ZIP_DEFLATED
              with media.open(i) as src,dst.open(n,'w') as d:shutil.copyfileobj(src,d)
           else:
-           assert sha('android199.delta.gz')==''
+           assert sha('android199.delta.gz')=='f8c02746de0c7fe1c72f867a69548c93fcedccc48763e0dd054515654ed946cc'
            out='Tsuki-v1.9.9-offline.apk'
            web='assets/web/'
            with gzip.open('android199.delta.gz','rb') as src,open(out,'wb') as dst:
@@ -50,12 +50,12 @@ jobs:
              dst.write(src.read(size))
              if not key:break
              dst.write(media.read(idx[src.read(key).decode()]))
-           assert sha(out)==''
+           assert sha(out)=='724badd7777c0f230d55f92d105f26ef227e028d59c5046449247369ec32bc28'
           with z.ZipFile(out) as pkg:
            assert pkg.testzip() is None
            assert all(pkg.getinfo(web+k).CRC==i.CRC or (sys.argv[1]=='apk' and k.startswith(('static/jp/','res/flowchart-spritesheets/'))) for k,i in idx.items())
            assert any(b'Remaster v1.9.9' in pkg.read(i) for i in pkg.namelist() if i.startswith(web+'assets/') and i.endswith('.js'))
            print(out,sha(out))
           PY
-          gh release upload v1.9.9 Tsuki-v1.9.9-*.ipa
+          gh release upload v1.9.9 Tsuki-v1.9.9-*.apk
 
