@@ -27,8 +27,8 @@ targets:
       path: build/Info.plist
       properties:
         CFBundleDisplayName: 月姬
-        CFBundleShortVersionString: "1.9.7"
-        CFBundleVersion: "2"
+        CFBundleShortVersionString: "1.9.9"
+        CFBundleVersion: "3"
         UILaunchScreen: {}
         UIRequiresFullScreen: true
         UIFileSharingEnabled: true
