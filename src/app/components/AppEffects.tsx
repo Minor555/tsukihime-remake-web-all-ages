@@ -6,6 +6,7 @@ import { DEFAULT_GAME_FONT } from "@tsukiweb/common/utils/settings"
 import { strings } from "translation/lang"
 import { useArrowNavigation } from "@tsukiweb/common/hooks"
 import { menuKeyMap } from "features/game/utils/keybind"
+import { isLocalMediaBase } from "remake/mediaBase"
 
 type Props = {
 	children: React.ReactNode
@@ -21,14 +22,14 @@ const AppEffects = ({ children }: Props) => {
 			return
 		}
 		root.style.setProperty('--game-font', font)
-		if (!isFontAvailable(font, strings.disclaimer.join('')))
+		if (!isLocalMediaBase() && !isFontAvailable(font, strings.disclaimer.join('')))
 			loadGoogleFont(font)
 	}, settings, "gameFont")
 	useArrowNavigation(menuKeyMap)
 
-	// Load saved font on startup
+	// Load saved font on startup (skip external Google Fonts requests in 100% offline local mode)
 	useEffect(() => {
-		if (settings.gameFont && settings.gameFont !== DEFAULT_GAME_FONT) {
+		if (!isLocalMediaBase() && settings.gameFont && settings.gameFont !== DEFAULT_GAME_FONT) {
 			if (!isFontAvailable(settings.gameFont, strings.disclaimer.join('')))
 				loadGoogleFont(settings.gameFont)
 		}

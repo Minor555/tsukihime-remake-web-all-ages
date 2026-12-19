@@ -162,9 +162,22 @@ function hasNonDefaultSettings(snap: Savefile | null | undefined): boolean {
 // IndexedDB Mirror (Transactional Browser Fallback)
 // ---------------------------------------------------------------------------
 
-function openIdb(): Promise<IDBDatabase | null> {
+function openIdb(timeoutMs = 1500): Promise<IDBDatabase | null> {
 	if (typeof indexedDB === "undefined") return Promise.resolve(null)
 	return new Promise((resolve) => {
+		let settled = false
+		const finish = (db: IDBDatabase | null) => {
+			if (settled) {
+				if (db) {
+					try { db.close() } catch { /* ignore */ }
+				}
+				return
+			}
+			settled = true
+			clearTimeout(timer)
+			resolve(db)
+		}
+		const timer = setTimeout(() => finish(null), timeoutMs)
 		try {
 			const req = indexedDB.open(IDB_NAME, 1)
 			req.onupgradeneeded = () => {
@@ -173,10 +186,11 @@ function openIdb(): Promise<IDBDatabase | null> {
 					db.createObjectStore(IDB_STORE)
 				}
 			}
-			req.onsuccess = () => resolve(req.result)
-			req.onerror = () => resolve(null)
+			req.onsuccess = () => finish(req.result)
+			req.onerror = () => finish(null)
+			req.onblocked = () => finish(null)
 		} catch {
-			resolve(null)
+			finish(null)
 		}
 	})
 }
@@ -185,21 +199,26 @@ async function idbRead(): Promise<Savefile | null> {
 	const db = await openIdb()
 	if (!db) return null
 	return new Promise((resolve) => {
+		let settled = false
+		const done = (val: Savefile | null) => {
+			if (settled) return
+			settled = true
+			clearTimeout(timer)
+			try { db.close() } catch { /* ignore */ }
+			resolve(val)
+		}
+		const timer = setTimeout(() => done(null), 1500)
 		try {
 			const tx = db.transaction(IDB_STORE, "readonly")
 			const req = tx.objectStore(IDB_STORE).get(IDB_KEY)
 			req.onsuccess = () => {
 				const val = req.result
-				db.close()
-				resolve(val && typeof val === "object" ? (val as Savefile) : null)
+				done(val && typeof val === "object" ? (val as Savefile) : null)
 			}
-			req.onerror = () => {
-				db.close()
-				resolve(null)
-			}
+			req.onerror = () => done(null)
+			tx.onabort = () => done(null)
 		} catch {
-			try { db.close() } catch { /* ignore */ }
-			resolve(null)
+			done(null)
 		}
 	})
 }
@@ -208,15 +227,23 @@ async function idbWrite(snap: Savefile): Promise<void> {
 	const db = await openIdb()
 	if (!db) return
 	return new Promise((resolve) => {
+		let settled = false
+		const done = () => {
+			if (settled) return
+			settled = true
+			clearTimeout(timer)
+			try { db.close() } catch { /* ignore */ }
+			resolve()
+		}
+		const timer = setTimeout(done, 2000)
 		try {
 			const tx = db.transaction(IDB_STORE, "readwrite")
 			tx.objectStore(IDB_STORE).put(snap, IDB_KEY)
-			tx.oncomplete = () => { db.close(); resolve() }
-			tx.onerror = () => { db.close(); resolve() }
-			tx.onabort = () => { db.close(); resolve() }
+			tx.oncomplete = done
+			tx.onerror = done
+			tx.onabort = done
 		} catch {
-			try { db.close() } catch { /* ignore */ }
-			resolve()
+			done()
 		}
 	})
 }
@@ -225,15 +252,23 @@ async function idbClear(): Promise<void> {
 	const db = await openIdb()
 	if (!db) return
 	return new Promise((resolve) => {
+		let settled = false
+		const done = () => {
+			if (settled) return
+			settled = true
+			clearTimeout(timer)
+			try { db.close() } catch { /* ignore */ }
+			resolve()
+		}
+		const timer = setTimeout(done, 1500)
 		try {
 			const tx = db.transaction(IDB_STORE, "readwrite")
 			tx.objectStore(IDB_STORE).delete(IDB_KEY)
-			tx.oncomplete = () => { db.close(); resolve() }
-			tx.onerror = () => { db.close(); resolve() }
-			tx.onabort = () => { db.close(); resolve() }
+			tx.oncomplete = done
+			tx.onerror = done
+			tx.onabort = done
 		} catch {
-			try { db.close() } catch { /* ignore */ }
-			resolve()
+			done()
 		}
 	})
 }
